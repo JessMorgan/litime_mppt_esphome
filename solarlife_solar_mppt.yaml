@@ -1,0 +1,336 @@
+# ESPHome Configuration for SolarLife Solar Charge Controller
+
+# specify values to be substitued into common components. todo: change these as desired.
+substitutions:
+  location: solar
+  locationName: Battery Bay
+  device: solarlife-solar
+  deviceUnderscore: solarlife_solar
+  deviceName: SolarLife Solar
+  deviceDescription: SolarLife Solar BLE pull
+  solarlifeMacAddress: 60:6E:41:A2:AE:D5 # todo: replace with the MAC for your device
+
+# Enable Home Assistant API
+api:
+  encryption:
+    key: !secret encryption_key
+
+preferences:
+  flash_write_interval: 5min
+
+logger:
+  level: DEBUG
+  baud_rate: 0 # disable logging over UART (maybe comment this out for initial upload)
+
+ota:
+  password: !secret ota_password
+  platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_psk
+#  power_save_mode: light
+#  fast_connect: true    # don't bother scanning. When doing a full scan, can get watchdog timeouts, and we know who we're connecting to anyway
+#  use_address: !secret solarlife_solar_ip
+#  manual_ip:
+#    static_ip: !secret solarlife_solar_ip
+#    gateway: 192.168.1.1 # todo: replace with your gateway IP if yours is different
+#    subnet: 255.255.255.0
+
+
+#region Buttons
+
+button:
+  - platform: restart
+    name: $location $deviceName Restart 
+    id: ${location}_${deviceUnderscore}_restart
+
+#endregion
+
+esphome:
+  includes: 
+    - solarlife_solar_mppt.h
+  name: ${location}-${device}
+  comment: $deviceDescription
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+esp32_ble_tracker:
+  scan_parameters:
+    # We currently use the defaults to ensure Bluetooth
+    # can co-exist with WiFi In the future we may be able to
+    # enable the built-in coexistence logic in ESP-IDF
+    active: true
+
+i2c:
+  id: bus_i2c
+  sda: GPIO5
+  scl: GPIO6
+  scan: true
+  frequency: 800kHz
+
+time:
+  - platform: homeassistant
+    timezone: "America/New_York"
+    id: home_time
+
+display:
+  - platform: ssd1306_i2c
+    model: "SSD1306 72x40"
+    rotation: 0
+    update_interval: 60s  
+    offset_y: 0
+    offset_x: 0
+    invert: false  # Optional
+    address: 0x3C
+    lambda: |-
+      if(id(home_time).now().is_valid()) {
+        it.strftime(4, 7, id(time_font), "%H:%M", id(home_time).now());
+      } else {
+        it.print(4, 7, id(log_font), "Invalid");
+      }
+
+      
+font:
+  - id: time_font
+    file: gfonts://Roboto
+    size: 24
+  - id: log_font
+    file: gfonts://Roboto
+    size: 18
+
+# Using ble_client to get notifications from the device
+sensor:
+  - platform: wifi_signal
+    name: $location $deviceName WiFi Signal
+    id: ${location}_${deviceUnderscore}_wifi_signal
+    entity_category: diagnostic
+    update_interval: 60s
+
+  - platform: uptime
+    name: $location $deviceName Uptime
+    id: ${location}_${deviceUnderscore}_uptime
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    unit_of_measurement: min
+    update_interval: 60s
+    filters:
+      - lambda: return x / 60;
+
+  - platform: template
+    name: "SolarLife Battery Voltage"
+    unit_of_measurement: "V"
+    accuracy_decimals: 1
+    id: battery_voltage
+    device_class: voltage
+        
+  - platform: template
+    name: "SolarLife Battery Current"
+    unit_of_measurement: "A"
+    accuracy_decimals: 2
+    id: battery_current
+    device_class: current
+    
+  - platform: template
+    name: "SolarLife Battery Power"
+    unit_of_measurement: "W"
+    accuracy_decimals: 0
+    id: battery_power
+    device_class: "power"
+    
+  - platform: template
+    name: "SolarLife Controller Temperature"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    id: controller_temp
+    device_class: "temperature"
+
+  - platform: template
+    name: "SolarLife Load Voltage"
+    unit_of_measurement: "V"
+    accuracy_decimals: 1
+    id: load_voltage
+    device_class: voltage
+    
+  - platform: template
+    name: "SolarLife Load Current"
+    unit_of_measurement: "A"
+    accuracy_decimals: 2
+    id: load_current
+    device_class: current
+    
+  - platform: template
+    name: "SolarLife Load Power"
+    unit_of_measurement: "W"
+    accuracy_decimals: 0
+    id: load_power
+    device_class: "power"
+    
+  - platform: template
+    name: "SolarLife PV Input Voltage"
+    unit_of_measurement: "V"
+    accuracy_decimals: 1
+    id: pv_voltage
+    device_class: voltage
+
+  - platform: template
+    name: "SolarLife PV Input Current"
+    unit_of_measurement: "A"
+    accuracy_decimals: 2
+    id: pv_current
+    device_class: current
+    
+  - platform: template
+    name: "SolarLife PV Input Power"
+    unit_of_measurement: "W"
+    accuracy_decimals: 0
+    id: pv_power
+    device_class: "power"
+
+  - platform: template
+    name: "SolarLife Daily Solar Energy"
+    unit_of_measurement: "kWh"
+    accuracy_decimals: 2
+    id: daily_energy
+    device_class: "energy"
+    state_class: total_increasing
+
+  - platform: template
+    name: "SolarLife Total Solar Energy"
+    unit_of_measurement: "kWh"
+    accuracy_decimals: 2
+    id: total_energy
+    device_class: "energy"
+    state_class: total_increasing
+
+  - platform: template
+    name: "SolarLife Daily Load Energy"
+    unit_of_measurement: "kWh"
+    accuracy_decimals: 2
+    id: load_daily_energy
+    device_class: "energy"
+    state_class: total_increasing
+
+  - platform: template
+    name: "SolarLife Total Load Energy"
+    unit_of_measurement: "kWh"
+    accuracy_decimals: 2
+    id: load_total_energy
+    device_class: "energy"
+    state_class: total_increasing
+    
+  - platform: template
+    name: "SolarLife Running Days"
+    unit_of_measurement: "days"
+    accuracy_decimals: 0
+    id: running_days
+    
+  - platform: template
+    name: "SolarLife Battery Percentage"
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    id: battery_percentage
+    device_class: "battery"
+
+# Custom component to handle BLE notifications
+  - platform: ble_client
+    ble_client_id: solarlife_client
+    id: ble_sensor
+    internal: true
+    service_uuid: "ffe0"
+    characteristic_uuid: "ffe1"
+    type: characteristic
+    notify: true
+    update_interval: never
+    # on_notify: 
+    #   then:
+    #     - lambda: |-
+    #         ESP_LOGW("ble_client.notify", "x: %.2f", x);
+
+    lambda: |-
+      // Display the hex string for debugging.
+      std::vector<uint8_t> data = x;
+      String hex_string = "";
+      for (size_t i = 0; i < x.size(); ++i) {
+        char hex_buffer[3];
+        snprintf(hex_buffer, sizeof(hex_buffer), "%02X", data[i]);
+        hex_string += hex_buffer;
+        if (i % 2 == 1 && i != data.size() - 1) {
+          hex_string += " ";  // Insert a space every two bytes
+        }
+      }
+      uint8_t arr_size = x.size();
+      ESP_LOGD("LOG_TAG", "Hexadecimal string: %s", hex_string.c_str());
+
+      HandleResponseData(x);
+      return 0.0; // this sensor isn't actually used other than to hook into raw value and publish to template sensors
+
+# Add a switch to control the DC load
+switch:
+  - platform: template
+    name: "SolarLife DC Load"
+    id: dc_load
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    turn_on_action:
+      - ble_client.ble_write:
+          id: solarlife_client
+          service_uuid: "FFE0"
+          characteristic_uuid: "FFE1"
+          value: !lambda |-
+            ESP_LOGI("mppt", "Sending load ON command");
+
+            // SolarLife protocol: write single register (0x05)
+            // Device address 0xFE, write to register 0x010E (load enable register), value 0x00FF
+            // Command structure: [device_id][function_code][address_hi][address_lo][value_hi][value_lo][crc_lo][crc_hi]
+            vector<uint8_t> request = {0xFE, 0x05, 0x01, 0x0E, 0x00, 0xFF};
+            // CRC16 will be calculated by the protocol handler
+            return request;
+    turn_off_action:
+      - ble_client.ble_write:
+          id: solarlife_client
+          service_uuid: "FFE0"
+          characteristic_uuid: "FFE1"
+          value: !lambda |-
+            ESP_LOGI("mppt", "Sending load OFF command");
+
+            // SolarLife protocol: write single register (0x05)
+            // Device address 0xFE, write to register 0x010E (load enable register), value 0x0000
+            vector<uint8_t> request = {0xFE, 0x05, 0x01, 0x0E, 0x00, 0x00};
+            // CRC16 will be calculated by the protocol handler
+            return request;
+
+# Define the BLE client for the SolarLife MPPT
+ble_client:
+  - mac_address: ${solarlifeMacAddress}
+    id: solarlife_client
+    auto_connect: true 
+    on_connect:
+      then:
+        - logger.log: 
+            format: "BLE client connected to SolarLife MPPT"
+            level: DEBUG
+    on_disconnect:
+      then:
+        - logger.log: 
+            format: "BLE client disconnected from SolarLife MPPT"
+            level: DEBUG
+
+# Run this when we connect to the device
+interval:
+  - interval: 10s
+    then:
+      - ble_client.ble_write:
+          id: solarlife_client
+          service_uuid: "ffe0"
+          characteristic_uuid: "ffe1"
+
+          # SolarLife protocol: Read from address 0x3030, count 41 registers (0x29)
+          # Command: [device_id][function_code][start_addr_hi][start_addr_lo][count_hi][count_lo][crc_lo][crc_hi]
+          value: !lambda |-
+            vector<uint8_t> request = {0xFE, 0x04, 0x30, 0x30, 0x00, 0x29};
+            // In a real implementation, CRC16 would be calculated and appended here
+            return request;
