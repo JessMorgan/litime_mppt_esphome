@@ -20,7 +20,7 @@ preferences:
 
 logger:
   level: DEBUG
-  baud_rate: 0 # disable logging over UART (maybe comment this out for initial upload)
+  # baud_rate: 0 # disable logging over UART (maybe comment this out for initial upload)
 
 ota:
   password: !secret ota_password
