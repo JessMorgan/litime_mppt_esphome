@@ -5,6 +5,9 @@
 
 using namespace std;
 
+// Global buffer to accumulate BLE notification chunks
+static vector<uint8_t> ble_buffer;
+
 // CRC16 implementation for SolarLife protocol
 uint16_t crc16(const uint8_t* data, size_t length) {
   uint16_t crc = 0xFFFF;
@@ -65,6 +68,77 @@ uint32_t get_uint32(const vector<uint8_t>& buffer, size_t offset) {
 // Helper function to extract int32 from buffer in big-endian format
 int32_t get_int32(const vector<uint8_t>& buffer, size_t offset) {
   return (int32_t)get_uint32(buffer, offset);
+}
+
+// Check if we have a complete MODBUS response message in the buffer
+bool is_complete_message(const vector<uint8_t>& buffer) {
+  if (buffer.size() < 5) {
+    return false;  // Too short for any valid message
+  }
+  
+  uint8_t function_code = buffer[1];
+  
+  // For read responses (0x03, 0x04): [device_id][func_code][byte_count][data...][crc_hi][crc_lo]
+  if (function_code == 0x03 || function_code == 0x04) {
+    if (buffer.size() < 4) return false;
+    uint8_t byte_count = buffer[2];
+    uint8_t expected_total = byte_count + 5;  // header(3) + data + crc(2)
+    return buffer.size() >= expected_total;
+  }
+  
+  // For write responses (0x05, 0x06, 0x10): [device_id][func_code][...][crc_hi][crc_lo]
+  // These are typically 8 bytes for single register writes
+  if (function_code == 0x05 || function_code == 0x06) {
+    return buffer.size() >= 8;
+  }
+  
+  return false;
+}
+
+// Forward declaration
+MpptData ParseResponseData(const vector<uint8_t>& data);
+
+// Process buffered data and extract complete messages
+MpptData ProcessBufferedData(const vector<uint8_t>& chunk) {
+  MpptData result;
+  result.valid = false;
+  
+  // Append new chunk to buffer
+  ble_buffer.insert(ble_buffer.end(), chunk.begin(), chunk.end());
+  
+  ESP_LOGD("mppt_buffer", "Buffer size now: %d bytes", ble_buffer.size());
+  
+  // Check if we have a complete message
+  if (!is_complete_message(ble_buffer)) {
+    ESP_LOGD("mppt_buffer", "Waiting for more data...");
+    return result;  // Not yet complete
+  }
+  
+  // Extract the complete message
+  uint8_t function_code = ble_buffer[1];
+  uint8_t expected_size = 0;
+  
+  if (function_code == 0x03 || function_code == 0x04) {
+    uint8_t byte_count = ble_buffer[2];
+    expected_size = byte_count + 5;
+  } else {
+    expected_size = 8;  // Default for write responses
+  }
+  
+  // Create a vector with just the complete message
+  vector<uint8_t> complete_message(ble_buffer.begin(), 
+                                    ble_buffer.begin() + expected_size);
+  
+  // Remove the processed message from the buffer
+  ble_buffer.erase(ble_buffer.begin(), ble_buffer.begin() + expected_size);
+  
+  ESP_LOGI("mppt_buffer", "Processing complete message (%d bytes), remaining in buffer: %d", 
+           complete_message.size(), ble_buffer.size());
+  
+  // Parse the complete message
+  result = ParseResponseData(complete_message);
+  
+  return result;
 }
 
 MpptData ParseResponseData(const vector<uint8_t>& data) {

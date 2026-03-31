@@ -251,10 +251,12 @@ sensor:
     #         ESP_LOGW("ble_client.notify", "x: %.2f", x);
 
     lambda: |-
-      // Display the hex string for debugging.
+      // Add this chunk to the buffer and process any complete messages
       std::vector<uint8_t> data = x;
+      ESP_LOGI("ble_notify", "Received notification, size: %d bytes", data.size());
+      
       std::string hex_string = "";
-      for (size_t i = 0; i < x.size(); ++i) {
+      for (size_t i = 0; i < data.size(); ++i) {
         char hex_buffer[3];
         snprintf(hex_buffer, sizeof(hex_buffer), "%02X", data[i]);
         hex_string += hex_buffer;
@@ -262,11 +264,10 @@ sensor:
           hex_string += " ";  // Insert a space every two bytes
         }
       }
-      uint8_t arr_size = x.size();
-      ESP_LOGD("LOG_TAG", "Hexadecimal string: %s", hex_string.c_str());
+      ESP_LOGI("ble_notify", "Hex data: %s", hex_string.c_str());
 
-      // Parse the response data
-      MpptData mppt_data = ParseResponseData(x);
+      // Process buffered data and check if we have a complete message
+      MpptData mppt_data = ProcessBufferedData(x);
       
       if (mppt_data.valid) {
         // Publish all parsed values
@@ -287,8 +288,8 @@ sensor:
         id(battery_percentage)->publish_state(mppt_data.battery_percentage);
         id(running_days)->publish_state(mppt_data.running_days);
         ESP_LOGI("mppt", "Data parsed and published successfully");
-      } else {
-        ESP_LOGW("mppt", "Failed to parse MPPT response data");
+      } else if (data.size() > 0) {
+        ESP_LOGD("mppt", "Buffering data, waiting for complete message...");
       }
       
       return 0.0; // this sensor isn't actually used other than to hook into raw value and publish to template sensors
