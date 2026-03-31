@@ -72,35 +72,23 @@ i2c:
   scan: true
   frequency: 800kHz
 
-time:
-  - platform: homeassistant
-    timezone: "America/New_York"
-    id: home_time
-
 display:
   - platform: ssd1306_i2c
     model: "SSD1306 72x40"
     rotation: 0
-    update_interval: 60s  
+    update_interval: 20s
     offset_y: 0
     offset_x: 0
     invert: false  # Optional
     address: 0x3C
     lambda: |-
-      if(id(home_time).now().is_valid()) {
-        it.strftime(4, 7, id(time_font), "%H:%M", id(home_time).now());
-      } else {
-        it.print(4, 7, id(log_font), "Invalid");
-      }
+      it.printf(4, 7, id(power_font), "%dW", id(battery_power).state);
 
       
 font:
-  - id: time_font
+  - id: power_font
     file: gfonts://Roboto
     size: 24
-  - id: log_font
-    file: gfonts://Roboto
-    size: 18
 
 # Using ble_client to get notifications from the device
 sensor:
