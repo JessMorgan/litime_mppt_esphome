@@ -240,7 +240,7 @@ sensor:
     ble_client_id: solarlife_client
     id: ble_sensor
     internal: true
-    service_uuid: "ffe0"
+    service_uuid: "ff00"
     characteristic_uuid: "ff01"
     type: characteristic
     notify: true
@@ -303,7 +303,7 @@ switch:
     turn_on_action:
       - ble_client.ble_write:
           id: solarlife_client
-          service_uuid: "FFE0"
+          service_uuid: "FF00"
           characteristic_uuid: "FF02"
           value: !lambda |-
             ESP_LOGI("mppt", "Sending load ON command");
@@ -317,7 +317,7 @@ switch:
     turn_off_action:
       - ble_client.ble_write:
           id: solarlife_client
-          service_uuid: "FFE0"
+          service_uuid: "FF00"
           characteristic_uuid: "FF02"
           value: !lambda |-
             ESP_LOGI("mppt", "Sending load OFF command");
@@ -350,7 +350,7 @@ interval:
     then:
       - ble_client.ble_write:
           id: solarlife_client
-          service_uuid: "ffe0"
+          service_uuid: "ff00"
           characteristic_uuid: "ff02"
 
           # SolarLife protocol: Read from address 0x3030, count 41 registers (0x29)
