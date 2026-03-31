@@ -70,6 +70,26 @@ int32_t get_int32(const vector<uint8_t>& buffer, size_t offset) {
   return (int32_t)get_uint32(buffer, offset);
 }
 
+// Find the start of a valid MODBUS message by scanning for valid function_code at position [1]
+// Returns the position of the message start, or -1 if not found
+int find_message_start(const vector<uint8_t>& buffer) {
+  if (buffer.size() < 2) return -1;
+  
+  // Scan through buffer looking for valid function code in position [i+1]
+  // Valid response codes: 0x03, 0x04 (read), 0x05, 0x06 (write), 0x83, 0x84, 0x85, 0x86 (errors)
+  for (size_t i = 0; i < buffer.size() - 1; i++) {
+    uint8_t func_code = buffer[i + 1];
+    if (func_code == 0x03 || func_code == 0x04 || func_code == 0x05 || 
+        func_code == 0x06 || func_code == 0x83 || func_code == 0x84 || 
+        func_code == 0x85 || func_code == 0x86) {
+      // Found a likely function code; assume this is the message start
+      ESP_LOGD("mppt_sync", "Found message start at offset %d", i);
+      return i;
+    }
+  }
+  return -1;
+}
+
 // Check if we have a complete MODBUS response message in the buffer
 bool is_complete_message(const vector<uint8_t>& buffer) {
   if (buffer.size() < 5) {
@@ -108,6 +128,18 @@ MpptData ProcessBufferedData(const vector<uint8_t>& chunk) {
   
   ESP_LOGD("mppt_buffer", "Buffer size now: %d bytes", ble_buffer.size());
   
+  // Synchronize to message start by discarding leading garbage bytes
+  int msg_start = find_message_start(ble_buffer);
+  if (msg_start > 0) {
+    ESP_LOGD("mppt_sync", "Removing %d garbage bytes from buffer", msg_start);
+    ble_buffer.erase(ble_buffer.begin(), ble_buffer.begin() + msg_start);
+  } else if (msg_start < 0 && ble_buffer.size() > 10) {
+    // Too many bytes without valid function code; something is wrong, clear it
+    ESP_LOGW("mppt_sync", "No valid message start found in %d bytes, clearing buffer", ble_buffer.size());
+    ble_buffer.clear();
+    return result;
+  }
+  
   // Check if we have a complete message
   if (!is_complete_message(ble_buffer)) {
     ESP_LOGD("mppt_buffer", "Waiting for more data...");
@@ -145,31 +177,42 @@ MpptData ParseResponseData(const vector<uint8_t>& data) {
   MpptData result;
   
   if (data.size() < 7) {
+    ESP_LOGW("mppt_parse", "Data too short: %d bytes", data.size());
     return result;  // Invalid: too short
   }
 
-  // Validate CRC (last 2 bytes)
-  uint16_t expected_crc = get_uint16(data, data.size() - 2);
+  // Validate CRC (last 2 bytes in LITTLE-ENDIAN format: [CRC_LOW, CRC_HIGH])
+  // MODBUS CRC16 is little-endian: low byte first, then high byte
+  uint16_t expected_crc = ((uint16_t)data[data.size() - 1] << 8) | data[data.size() - 2];
   uint16_t calculated_crc = crc16(data.data(), data.size() - 2);
   
+  ESP_LOGD("mppt_parse", "CRC check: expected=0x%04X, calculated=0x%04X", expected_crc, calculated_crc);
+  
   if (expected_crc != calculated_crc) {
+    ESP_LOGW("mppt_parse", "CRC mismatch!");
     return result;  // Invalid: CRC mismatch
   }
 
   uint8_t device_id = data[0];
   uint8_t function_code = data[1];
   
+  ESP_LOGD("mppt_parse", "Device ID: 0x%02X, Function code: 0x%02X", device_id, function_code);
+  
   // For read responses (function codes 0x03 and 0x04), format is:
   // [device_id][func_code][byte_count][data...][crc_hi][crc_lo]
   if (function_code == 0x03 || function_code == 0x04) {
     if (data.size() < 5) {
+      ESP_LOGW("mppt_parse", "Read response too short: %d bytes", data.size());
       return result;  // Invalid: too short for read response
     }
     
     uint8_t byte_count = data[2];
     if (data.size() != byte_count + 5) {  // header(3) + data + crc(2)
+      ESP_LOGW("mppt_parse", "Size mismatch: expected %d, got %d", byte_count + 5, data.size());
       return result;  // Invalid: data size mismatch
     }
+
+    ESP_LOGI("mppt_parse", "Parsing read response with %d data bytes", byte_count);
 
     // Parse status register data (starting address 0x3030, count 41)
     size_t offset = 3;  // Skip device_id, function_code, byte_count
