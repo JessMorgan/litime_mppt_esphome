@@ -215,105 +215,139 @@ MpptData ParseResponseData(const vector<uint8_t>& data) {
     ESP_LOGI("mppt_parse", "Parsing read response with %d data bytes", byte_count);
 
     // Parse status register data (starting address 0x3030, count 41)
-    size_t offset = 3;  // Skip device_id, function_code, byte_count
+    // Calculate offset for each register: offset = 3 (header) + (register_address - 0x3030) * 2
+    const uint16_t BASE_REGISTER = 0x3030;
+    auto get_offset = [BASE_REGISTER](uint16_t reg_addr) -> size_t {
+      return 3 + (reg_addr - BASE_REGISTER) * 2;
+    };
     
-    // Battery data
-    // 0x3046: Battery voltage (multiplier: 100)
-    if (offset + 1 < data.size()) {
-      result.battery_voltage = get_uint16(data, offset) / 100.0f;
-      offset += 2;
+    // 0x3031: Running days
+    {
+      size_t offset = get_offset(0x3031);
+      if (offset + 1 < data.size()) {
+        result.running_days = get_uint16(data, offset);
+      }
+    }
+    
+    // 0x3036: Environment temperature (not used, but skip)
+    // 0x3037: Device built-in temperature (controller temperature)
+    {
+      size_t offset = get_offset(0x3037);
+      if (offset + 1 < data.size()) {
+        result.controller_temp = get_int16(data, offset) / 100.0f;
+      }
+    }
+    
+    // 0x3045: Battery percentage
+    {
+      size_t offset = get_offset(0x3045);
+      if (offset + 1 < data.size()) {
+        result.battery_percentage = get_uint16(data, offset);
+      }
+    }
+    
+    // 0x3046: Battery voltage
+    {
+      size_t offset = get_offset(0x3046);
+      if (offset + 1 < data.size()) {
+        result.battery_voltage = get_uint16(data, offset) / 100.0f;
+      }
     }
     
     // 0x3047: Battery current (signed, multiplier: 100)
-    if (offset + 1 < data.size()) {
-      result.battery_current = get_int16(data, offset) / 100.0f;
-      offset += 2;
+    {
+      size_t offset = get_offset(0x3047);
+      if (offset + 1 < data.size()) {
+        result.battery_current = get_int16(data, offset) / 100.0f;
+      }
     }
     
     // 0x3048-0x3049: Battery power (32-bit, multiplier: 100)
-    if (offset + 3 < data.size()) {
-      result.battery_power = get_int32(data, offset) / 100.0f;
-      offset += 4;
+    {
+      size_t offset = get_offset(0x3048);
+      if (offset + 3 < data.size()) {
+        result.battery_power = get_int32(data, offset) / 100.0f;
+      }
     }
     
-    // 0x304A: Load voltage (multiplier: 100)
-    if (offset + 1 < data.size()) {
-      result.load_voltage = get_uint16(data, offset) / 100.0f;
-      offset += 2;
+    // 0x304A: Load voltage
+    {
+      size_t offset = get_offset(0x304A);
+      if (offset + 1 < data.size()) {
+        result.load_voltage = get_uint16(data, offset) / 100.0f;
+      }
     }
     
-    // 0x304B: Load current (multiplier: 100)
-    if (offset + 1 < data.size()) {
-      result.load_current = get_uint16(data, offset) / 100.0f;
-      offset += 2;
+    // 0x304B: Load current
+    {
+      size_t offset = get_offset(0x304B);
+      if (offset + 1 < data.size()) {
+        result.load_current = get_uint16(data, offset) / 100.0f;
+      }
     }
     
     // 0x304C-0x304D: Load power (32-bit, multiplier: 100)
-    if (offset + 3 < data.size()) {
-      result.load_power = get_uint32(data, offset) / 100.0f;
-      offset += 4;
+    {
+      size_t offset = get_offset(0x304C);
+      if (offset + 3 < data.size()) {
+        result.load_power = get_uint32(data, offset) / 100.0f;
+      }
     }
     
-    // Skip to solar panel data
     // 0x304E: Solar panel voltage
-    if (offset + 1 < data.size()) {
-      result.pv_voltage = get_uint16(data, offset) / 100.0f;
-      offset += 2;
+    {
+      size_t offset = get_offset(0x304E);
+      if (offset + 1 < data.size()) {
+        result.pv_voltage = get_uint16(data, offset) / 100.0f;
+      }
     }
     
     // 0x304F: Solar panel current
-    if (offset + 1 < data.size()) {
-      result.pv_current = get_uint16(data, offset) / 100.0f;
-      offset += 2;
+    {
+      size_t offset = get_offset(0x304F);
+      if (offset + 1 < data.size()) {
+        result.pv_current = get_uint16(data, offset) / 100.0f;
+      }
     }
     
     // 0x3050-0x3051: Solar panel power (32-bit, multiplier: 100)
-    if (offset + 3 < data.size()) {
-      result.pv_power = get_uint32(data, offset) / 100.0f;
-      offset += 4;
+    {
+      size_t offset = get_offset(0x3050);
+      if (offset + 3 < data.size()) {
+        result.pv_power = get_uint32(data, offset) / 100.0f;
+      }
     }
     
-    // 0x3052: Daily solar panel energy (multiplier: 100)
-    if (offset + 1 < data.size()) {
-      result.daily_energy = get_uint16(data, offset) / 100.0f;
-      offset += 2;
+    // 0x3052: Daily solar panel energy
+    {
+      size_t offset = get_offset(0x3052);
+      if (offset + 1 < data.size()) {
+        result.daily_energy = get_uint16(data, offset) / 100.0f;
+      }
     }
     
     // 0x3053-0x3054: Total solar panel energy (32-bit, multiplier: 100)
-    if (offset + 3 < data.size()) {
-      result.total_energy = get_uint32(data, offset) / 100.0f;
-      offset += 4;
+    {
+      size_t offset = get_offset(0x3053);
+      if (offset + 3 < data.size()) {
+        result.total_energy = get_uint32(data, offset) / 100.0f;
+      }
     }
     
-    // 0x3055: Daily load energy (multiplier: 100)
-    if (offset + 1 < data.size()) {
-      result.load_daily_energy = get_uint16(data, offset) / 100.0f;
-      offset += 2;
+    // 0x3055: Daily load energy
+    {
+      size_t offset = get_offset(0x3055);
+      if (offset + 1 < data.size()) {
+        result.load_daily_energy = get_uint16(data, offset) / 100.0f;
+      }
     }
     
     // 0x3056-0x3057: Total load energy (32-bit, multiplier: 100)
-    if (offset + 3 < data.size()) {
-      result.load_total_energy = get_uint32(data, offset) / 100.0f;
-      offset += 4;
-    }
-    
-    // Temperature data (around 0x3036)
-    // 0x3037: Device built-in temperature (multiplier: 100)
-    if (offset + 1 < data.size()) {
-      result.controller_temp = get_int16(data, offset) / 100.0f;
-      offset += 2;
-    }
-    
-    // Battery percentage (0x3045)
-    if (offset + 1 < data.size()) {
-      result.battery_percentage = get_uint16(data, offset);
-      offset += 2;
-    }
-    
-    // Running days (0x3031)
-    if (offset + 1 < data.size()) {
-      result.running_days = get_uint16(data, offset);
-      offset += 2;
+    {
+      size_t offset = get_offset(0x3056);
+      if (offset + 3 < data.size()) {
+        result.load_total_energy = get_uint32(data, offset) / 100.0f;
+      }
     }
 
     result.valid = true;
