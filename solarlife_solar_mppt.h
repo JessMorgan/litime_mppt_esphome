@@ -56,18 +56,22 @@ int16_t get_int16(const vector<uint8_t>& buffer, size_t offset) {
   return (int16_t)get_uint16(buffer, offset);
 }
 
-// Helper function to extract uint32 from buffer in big-endian format
+// Helper function to extract uint32 from buffer as two 16-bit big-endian words
+// Format: [word_low_hi, word_low_lo, word_high_hi, word_high_lo]
+// Result: word_low | (word_high << 16)
 uint32_t get_uint32(const vector<uint8_t>& buffer, size_t offset) {
   if (offset + 3 >= buffer.size()) return 0;
-  return ((uint32_t)buffer[offset] << 24) | 
-         ((uint32_t)buffer[offset + 1] << 16) |
-         ((uint32_t)buffer[offset + 2] << 8) |
-         buffer[offset + 3];
+  uint16_t word_low = ((uint16_t)buffer[offset] << 8) | buffer[offset + 1];
+  uint16_t word_high = ((uint16_t)buffer[offset + 2] << 8) | buffer[offset + 3];
+  return word_low | ((uint32_t)word_high << 16);
 }
 
-// Helper function to extract int32 from buffer in big-endian format
+// Helper function to extract int32 from buffer as two 16-bit big-endian words
 int32_t get_int32(const vector<uint8_t>& buffer, size_t offset) {
-  return (int32_t)get_uint32(buffer, offset);
+  if (offset + 3 >= buffer.size()) return 0;
+  uint16_t word_low = ((uint16_t)buffer[offset] << 8) | buffer[offset + 1];
+  int16_t word_high = ((int16_t)buffer[offset + 2] << 8) | buffer[offset + 3];
+  return word_low | ((int32_t)word_high << 16);
 }
 
 // Find the start of a valid MODBUS message by scanning for valid function_code at position [1]
