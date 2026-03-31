@@ -253,7 +253,7 @@ sensor:
     lambda: |-
       // Display the hex string for debugging.
       std::vector<uint8_t> data = x;
-      String hex_string = "";
+      std::string hex_string = "";
       for (size_t i = 0; i < x.size(); ++i) {
         char hex_buffer[3];
         snprintf(hex_buffer, sizeof(hex_buffer), "%02X", data[i]);
@@ -265,7 +265,32 @@ sensor:
       uint8_t arr_size = x.size();
       ESP_LOGD("LOG_TAG", "Hexadecimal string: %s", hex_string.c_str());
 
-      HandleResponseData(x);
+      // Parse the response data
+      MpptData mppt_data = ParseResponseData(x);
+      
+      if (mppt_data.valid) {
+        // Publish all parsed values
+        id(battery_voltage)->publish_state(mppt_data.battery_voltage);
+        id(battery_current)->publish_state(mppt_data.battery_current);
+        id(battery_power)->publish_state(mppt_data.battery_power);
+        id(load_voltage)->publish_state(mppt_data.load_voltage);
+        id(load_current)->publish_state(mppt_data.load_current);
+        id(load_power)->publish_state(mppt_data.load_power);
+        id(pv_voltage)->publish_state(mppt_data.pv_voltage);
+        id(pv_current)->publish_state(mppt_data.pv_current);
+        id(pv_power)->publish_state(mppt_data.pv_power);
+        id(daily_energy)->publish_state(mppt_data.daily_energy);
+        id(total_energy)->publish_state(mppt_data.total_energy);
+        id(load_daily_energy)->publish_state(mppt_data.load_daily_energy);
+        id(load_total_energy)->publish_state(mppt_data.load_total_energy);
+        id(controller_temp)->publish_state(mppt_data.controller_temp);
+        id(battery_percentage)->publish_state(mppt_data.battery_percentage);
+        id(running_days)->publish_state(mppt_data.running_days);
+        ESP_LOGI("mppt", "Data parsed and published successfully");
+      } else {
+        ESP_LOGW("mppt", "Failed to parse MPPT response data");
+      }
+      
       return 0.0; // this sensor isn't actually used other than to hook into raw value and publish to template sensors
 
 # Add a switch to control the DC load
