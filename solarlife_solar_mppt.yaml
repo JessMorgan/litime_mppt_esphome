@@ -82,13 +82,14 @@ display:
     invert: false  # Optional
     address: 0x3C
     lambda: |-
-      it.printf(4, 7, id(power_font), "%dW", id(battery_power).state);
+      it.printf(0, 4, id(power_font), "%0.0fW / %0.0fWh", id(battery_power).state, id(daily_energy).state * 1000.0);
+      it.printf(0, 22, id(power_font), "%0.0f%% / %0.1f V", id(battery_percentage).state, id(battery_voltage).state);
 
       
 font:
   - id: power_font
     file: gfonts://Roboto
-    size: 24
+    size: 11
 
 # Using ble_client to get notifications from the device
 sensor:
