@@ -312,7 +312,10 @@ switch:
             // Device address 0xFE, write to register 0x010E (load enable register), value 0x00FF
             // Command structure: [device_id][function_code][address_hi][address_lo][value_hi][value_lo][crc_lo][crc_hi]
             vector<uint8_t> request = {0xFE, 0x05, 0x01, 0x0E, 0x00, 0xFF};
-            // CRC16 will be calculated by the protocol handler
+            // Calculate and append CRC16
+            uint16_t crc_value = crc16(request.data(), request.size());
+            request.push_back(crc_value & 0xFF);        // CRC low byte
+            request.push_back((crc_value >> 8) & 0xFF); // CRC high byte
             return request;
     turn_off_action:
       - ble_client.ble_write:
@@ -325,7 +328,10 @@ switch:
             // SolarLife protocol: write single register (0x05)
             // Device address 0xFE, write to register 0x010E (load enable register), value 0x0000
             vector<uint8_t> request = {0xFE, 0x05, 0x01, 0x0E, 0x00, 0x00};
-            // CRC16 will be calculated by the protocol handler
+            // Calculate and append CRC16
+            uint16_t crc_value = crc16(request.data(), request.size());
+            request.push_back(crc_value & 0xFF);        // CRC low byte
+            request.push_back((crc_value >> 8) & 0xFF); // CRC high byte
             return request;
 
 # Define the BLE client for the SolarLife MPPT
@@ -357,5 +363,9 @@ interval:
           # Command: [device_id][function_code][start_addr_hi][start_addr_lo][count_hi][count_lo][crc_lo][crc_hi]
           value: !lambda |-
             vector<uint8_t> request = {0xFE, 0x04, 0x30, 0x30, 0x00, 0x29};
-            // In a real implementation, CRC16 would be calculated and appended here
+            // Calculate and append CRC16
+            uint16_t crc_value = crc16(request.data(), request.size());
+            request.push_back(crc_value & 0xFF);        // CRC low byte
+            request.push_back((crc_value >> 8) & 0xFF); // CRC high byte
+            ESP_LOGI("mppt_cmd", "Sending read command: %d bytes", request.size());
             return request;
